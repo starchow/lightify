@@ -1,0 +1,20 @@
+/** 
+ * Lightify Core Styles
+ * These are injected into the page via Manifest content_scripts
+ */
+
+html.lightify-enabled {
+    filter: invert(1) hue-rotate(180deg) !important;
+    background-color: #000000 !important;
+    min-height: 100vh !important;
+}
+
+/* Exclude media and specific components from being inverted so they retain natural colors */
+html.lightify-enabled img,
+html.lightify-enabled video,
+html.lightify-enabled iframe,
+html.lightify-enabled picture,
+html.lightify-enabled canvas,
+html.lightify-enabled svg {
+    filter: invert(1) hue-rotate(180deg) !important;
+}

@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lightify</title>
+    <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Lightify</h1>
+            <p class="subtitle">Shed light on the dark web</p>
+        </header>
+
+        <main>
+            <div class="toggle-group main-toggle">
+                <div class="toggle-info">
+                    <span class="toggle-title">Current Site</span>
+                    <span class="domain-name" id="current-domain">Loading...</span>
+                </div>
+                <label class="switch large">
+                    <input type="checkbox" id="site-toggle">
+                    <span class="slider round"></span>
+                </label>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="toggle-group global-toggle">
+                <div class="toggle-info">
+                    <span class="toggle-title">Global Status</span>
+                    <span class="toggle-desc">Enable for all sites</span>
+                </div>
+                <label class="switch small">
+                    <input type="checkbox" id="global-toggle">
+                    <span class="slider round"></span>
+                </label>
+            </div>
+        </main>
+        
+        <footer>
+            <a href="#" id="options-link">Settings</a>
+        </footer>
+    </div>
+    <script src="popup.js"></script>
+</body>
+</html>
