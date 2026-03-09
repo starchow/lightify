@@ -4,7 +4,7 @@
 
 Lightify is a lightweight Chrome Extension that intelligently detects when a website is using a dark theme and automatically inverts it to a clean, readable light mode. Great for reading during the day, using brightly lit screens, or if you simply prefer light themes over built-in dark modes!
 
-![Lightify Promo](webstore_promo_1280x800.png)
+![Lightify Promo](webstore_promo_marquee.png)
 
 ## 🌟 Features
 
