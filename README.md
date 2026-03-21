@@ -15,8 +15,8 @@ Lightify is a lightweight Chrome Extension that intelligently detects when a web
 
 ## 📦 Installation
 
-**From the Chrome Web Store (Coming Soon):**
-Once approved, you'll be able to install Lightify directly from the Chrome Web Store!
+**From the Chrome Web Store:**
+Install Lightify directly from the [Chrome Web Store](https://chromewebstore.google.com/detail/lightify/pbfhdcpalnibplcpgfeoiaelpmdcojaj)!
 
 **From Source (Developer Mode):**
 To run Lightify locally on your own machine:
