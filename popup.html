@@ -18,22 +18,25 @@
                 <div class="toggle-info">
                     <span class="toggle-title">Current Site</span>
                     <span class="domain-name" id="current-domain">Loading...</span>
+                    <span class="toggle-desc" id="site-mode" aria-live="polite">Loading...</span>
                 </div>
                 <label class="switch large">
-                    <input type="checkbox" id="site-toggle">
+                    <input type="checkbox" id="site-toggle" aria-label="Apply Lightify to this site" disabled>
                     <span class="slider round"></span>
                 </label>
             </div>
+
+            <button type="button" id="reset-site" hidden>Use global setting</button>
 
             <div class="divider"></div>
 
             <div class="toggle-group global-toggle">
                 <div class="toggle-info">
                     <span class="toggle-title">Global Status</span>
-                    <span class="toggle-desc">Enable for all sites</span>
+                    <span class="toggle-desc">Automatically enable on dark pages</span>
                 </div>
                 <label class="switch small">
-                    <input type="checkbox" id="global-toggle">
+                    <input type="checkbox" id="global-toggle" aria-label="Automatically enable on dark pages" disabled>
                     <span class="slider round"></span>
                 </label>
             </div>

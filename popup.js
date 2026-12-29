@@ -1,88 +1,117 @@
 document.addEventListener('DOMContentLoaded', () => {
     const siteToggle = document.getElementById('site-toggle');
     const globalToggle = document.getElementById('global-toggle');
-    const currentDomainEl = document.getElementById('current-domain');
+    const domainLabel = document.getElementById('current-domain');
+    const modeLabel = document.getElementById('site-mode');
+    const resetSite = document.getElementById('reset-site');
+    let currentSite = null;
+    let refreshId = 0;
 
-    // Get current tab details
-    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-        const currentTab = tabs[0];
-        if (!currentTab || !currentTab.url) return;
-
-        let domain;
+    function siteKey(rawUrl) {
         try {
-            const url = new URL(currentTab.url);
-            domain = url.hostname;
-        } catch (e) {
-            domain = 'Unknown Site';
+            const url = new URL(rawUrl);
+            if (url.protocol === 'file:') return 'file://';
+            if (url.protocol === 'http:' || url.protocol === 'https:') return url.hostname;
+        } catch (error) {
+            // Some browser tabs do not expose a URL to extensions.
         }
+        return null;
+    }
 
-        currentDomainEl.textContent = domain;
+    function unavailable() {
+        currentSite = null;
+        siteToggle.checked = false;
+        siteToggle.disabled = true;
+        resetSite.hidden = true;
+        modeLabel.textContent = 'Unavailable on this page';
+    }
 
-        // Fetch settings from storage
-        chrome.storage.local.get(['globalEnabled', 'siteSettings'], (result) => {
-            const globalEnabled = result.globalEnabled === true; // false by default
-            let siteSettings = result.siteSettings || {};
-
-            globalToggle.checked = globalEnabled;
-
-            let isSiteEnabled = siteSettings[domain];
-            if (isSiteEnabled === undefined) {
-                isSiteEnabled = globalEnabled; // Default behavior
+    function refresh() {
+        const id = ++refreshId;
+        currentSite = null;
+        siteToggle.disabled = true;
+        resetSite.hidden = true;
+        chrome.storage.local.get('globalEnabled', (settings) => {
+            if (id !== refreshId) return;
+            if (chrome.runtime.lastError) {
+                modeLabel.textContent = 'Could not load settings';
+                return;
             }
-            siteToggle.checked = isSiteEnabled;
-
-            // Handle Global Toggle Change
-            globalToggle.addEventListener('change', () => {
-                const newState = globalToggle.checked;
-                chrome.storage.local.set({ globalEnabled: newState }, () => {
-                    // Force update site explicitly to not break logic in content scripts if it was implicitly following global
-                    // Actually, if we just update global, content script will pick it up
-                    // But if site has explicit false, it overrules it.
-                    updateContentScript(domain);
-                });
-            });
-
-            // Handle Site Toggle Change
-            siteToggle.addEventListener('change', () => {
-                const newState = siteToggle.checked;
-
-                // Keep local updated reference
-                chrome.storage.local.get('siteSettings', (res) => {
-                    const currentSettings = res.siteSettings || {};
-                    currentSettings[domain] = newState;
-
-                    chrome.storage.local.set({ siteSettings: currentSettings }, () => {
-                        updateContentScript(domain);
-                    });
+            globalToggle.checked = settings.globalEnabled === true;
+            globalToggle.disabled = false;
+            chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+                if (id !== refreshId) return;
+                if (chrome.runtime.lastError || !tabs[0]) {
+                    domainLabel.textContent = 'Current tab';
+                    unavailable();
+                    return;
+                }
+                const tab = tabs[0];
+                const key = siteKey(tab.url);
+                domainLabel.textContent = key || 'Browser page';
+                if (!key || tab.id === undefined) {
+                    unavailable();
+                    return;
+                }
+                chrome.tabs.sendMessage(tab.id, { action: 'getThemeState' }, (state) => {
+                    if (id !== refreshId) return;
+                    if (chrome.runtime.lastError || !state) {
+                        unavailable();
+                        return;
+                    }
+                    currentSite = key;
+                    siteToggle.checked = state.enabled === true;
+                    siteToggle.disabled = false;
+                    resetSite.hidden = state.mode !== 'site';
+                    modeLabel.textContent = state.mode === 'site' ? 'Site override' : 'Automatic';
                 });
             });
         });
+    }
 
-        // Function to notify the content script to update live
-        function updateContentScript(currentDomain) {
-            chrome.storage.local.get(['globalEnabled', 'siteSettings'], (res) => {
-                const gEnabled = res.globalEnabled === true;
-                const sSettings = res.siteSettings || {};
-                const sEnabled = sSettings[currentDomain];
+    function save(values) {
+        chrome.storage.local.set(values, () => {
+            if (chrome.runtime.lastError) {
+                modeLabel.textContent = 'Could not save settings';
+                return;
+            }
+            refresh();
+        });
+    }
 
-                // Send message to the active tab to toggle classes instantly
-                chrome.tabs.sendMessage(currentTab.id, {
-                    action: 'updateTheme',
-                    globalEnabled: gEnabled,
-                    isSiteEnabled: sEnabled
-                }, (response) => {
-                    if (chrome.runtime.lastError) {
-                        // Content script might not be injected
-                        console.log("Could not update tab", chrome.runtime.lastError.message);
-                    }
-                });
-            });
-        }
+    globalToggle.addEventListener('change', () => {
+        save({ globalEnabled: globalToggle.checked });
     });
 
-    // Options link handler
-    document.getElementById('options-link').addEventListener('click', (e) => {
-        e.preventDefault();
-        alert("Settings coming soon! Enjoy Lightify.");
+    siteToggle.addEventListener('change', () => {
+        const key = currentSite;
+        const enabled = siteToggle.checked;
+        if (!key) return;
+        chrome.storage.local.get('siteSettings', (settings) => {
+            if (chrome.runtime.lastError) return;
+            save({ siteSettings: { ...settings.siteSettings, [key]: enabled } });
+        });
     });
+
+    resetSite.addEventListener('click', () => {
+        const key = currentSite;
+        if (!key) return;
+        chrome.storage.local.get('siteSettings', (settings) => {
+            if (chrome.runtime.lastError) return;
+            const sites = { ...settings.siteSettings };
+            delete sites[key];
+            save({ siteSettings: sites });
+        });
+    });
+
+    chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'local' && (changes.globalEnabled || changes.siteSettings)) refresh();
+    });
+
+    document.getElementById('options-link').addEventListener('click', (event) => {
+        event.preventDefault();
+        alert('Settings coming soon! Enjoy Lightify.');
+    });
+
+    refresh();
 });

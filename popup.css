@@ -188,3 +188,6 @@ footer {
 #options-link:hover {
     color: var(--text-main);
 }
+.switch input:focus-visible + .slider { outline: 2px solid var(--accent); outline-offset: 3px; }
+#reset-site { margin: 10px 0 0; padding: 4px 0; border: 0; background: none; color: var(--accent-hover); cursor: pointer; font: inherit; font-size: 12px; text-decoration: underline; }
+#reset-site[hidden] { display: none; }

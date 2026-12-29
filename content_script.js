@@ -1,93 +1,110 @@
-// content_script.js
+// Lightify runs in the extension's isolated content-script context.
 (function () {
     const LIGHTIFY_CLASS = 'lightify-enabled';
 
-    function getLuminance(r, g, b) {
-        const a = [r, g, b].map(function (v) {
-            v /= 255;
-            return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    function luminance([r, g, b]) {
+        const linear = [r, g, b].map((v) => {
+            const channel = v / 255;
+            return channel <= 0.04045
+                ? channel / 12.92
+                : Math.pow((channel + 0.055) / 1.055, 2.4);
         });
-        return a[0] * 0.2126 + a[1] * 0.7152 + a[2] * 0.0722;
+        return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+    }
+
+    // Computed colors can use either rgb()/rgba() or color(srgb ...).
+    function parseColor(value) {
+        const rgb = value.match(/^rgba?\((.*)\)$/i);
+        const srgb = value.match(/^color\(srgb\s+(.*)\)$/i);
+        if (!rgb && !srgb) return null;
+
+        const parts = (rgb || srgb)[1].match(/[-+]?(?:\d*\.?\d+)%?/g);
+        if (!parts || parts.length < 3) return null;
+        const channels = parts.slice(0, 3).map((part) => {
+            const n = parseFloat(part);
+            const v = part.endsWith('%') ? n * 2.55 : (srgb ? n * 255 : n);
+            return Math.max(0, Math.min(255, v));
+        });
+        const alphaPart = parts[3];
+        const alpha = alphaPart === undefined ? 1
+            : Math.max(0, Math.min(1, parseFloat(alphaPart) / (alphaPart.endsWith('%') ? 100 : 1)));
+        return [...channels, alpha];
+    }
+
+    function composite(foreground, background) {
+        const alpha = foreground[3];
+        return foreground.slice(0, 3).map((v, i) => v * alpha + background[i] * (1 - alpha));
     }
 
     function isDarkTheme() {
-        // 1. Check if the site explicitly prefers dark mode via media query
-        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-            return true;
+        const root = document.documentElement;
+        if (!root) return false;
+        const rootStyle = getComputedStyle(root);
+        const bodyStyle = document.body ? getComputedStyle(document.body) : null;
+        const rootBg = parseColor(rootStyle.backgroundColor);
+        const bodyBg = bodyStyle && parseColor(bodyStyle.backgroundColor);
+        const hasBackground = (rootBg && rootBg[3] > 0) || (bodyBg && bodyBg[3] > 0);
+
+        if (hasBackground) {
+            let background = [255, 255, 255];
+            if (rootBg) background = composite(rootBg, background);
+            if (bodyBg) background = composite(bodyBg, background);
+            return luminance(background) < 0.5;
         }
 
-        const body = document.body || document.documentElement;
-        if (!body) return false;
+        // With transparent backgrounds, light text is a useful fallback.
+        // The OS preference alone does not tell us how this page is styled.
+        const text = parseColor((bodyStyle || rootStyle).color);
+        return !!text && luminance(text) > 0.6;
+    }
 
-        const style = window.getComputedStyle(body);
-        let bgColor = style.backgroundColor;
-        let color = style.color;
+    function siteKey() {
+        return location.hostname || (location.protocol === 'file:' ? 'file://' : '');
+    }
 
-        // 2. Fallback: check text color luminance if background is transparent
-        // Dark themes typically have light text.
-        if (bgColor === 'rgba(0, 0, 0, 0)' || bgColor === 'transparent') {
-            const rgbColor = color.match(/\d+/g);
-            if (rgbColor && rgbColor.length >= 3) {
-                const textLuminance = getLuminance(parseInt(rgbColor[0]), parseInt(rgbColor[1]), parseInt(rgbColor[2]));
-                // If text is very light, background is likely dark
-                if (textLuminance > 0.6) return true;
+    function refreshTheme(callback) {
+        if (document.readyState === 'loading' || !document.documentElement) {
+            document.addEventListener('DOMContentLoaded', () => refreshTheme(callback), { once: true });
+            return;
+        }
+        chrome.storage.local.get(['globalEnabled', 'siteSettings'], (settings) => {
+            if (chrome.runtime.lastError) {
+                if (callback) callback(null);
+                return;
             }
-            return false;
-        }
+            const root = document.documentElement;
+            const sites = settings.siteSettings || {};
+            const key = siteKey();
+            const override = key && Object.prototype.hasOwnProperty.call(sites, key)
+                ? sites[key] : undefined;
 
-        // 3. Check Background luminance
-        const rgb = bgColor.match(/\d+/g);
-        if (rgb && rgb.length >= 3) {
-            const luminance = getLuminance(parseInt(rgb[0]), parseInt(rgb[1]), parseInt(rgb[2]));
-            return luminance < 0.5;
-        }
+            // Measure the original page, without our own inversion affecting it.
+            root.classList.remove(LIGHTIFY_CLASS);
+            const dark = isDarkTheme();
+            const enabled = override === true || (override !== false && settings.globalEnabled === true && dark);
+            root.classList.toggle(LIGHTIFY_CLASS, enabled);
 
-        return false;
-    }
-
-    function applyTheme(isGlobalEnabled, isSiteEnabled) {
-        // Only apply if the site explicitly wants it, or globally enabled AND the site is naturally dark
-        if (isSiteEnabled === true || (isGlobalEnabled && isSiteEnabled !== false && isDarkTheme())) {
-            document.documentElement.classList.add(LIGHTIFY_CLASS);
-        } else {
-            document.documentElement.classList.remove(LIGHTIFY_CLASS);
-        }
-    }
-
-    function checkAndApply() {
-        const hostname = window.location.hostname;
-        chrome.storage.local.get(['globalEnabled', 'siteSettings'], (result) => {
-            const globalEnabled = result.globalEnabled === true; // Default false
-            const siteSettings = result.siteSettings || {};
-            const isSiteEnabled = siteSettings[hostname];
-
-            applyTheme(globalEnabled, isSiteEnabled);
+            if (callback) callback({ enabled, mode: typeof override === 'boolean' ? 'site' : 'auto' });
         });
     }
 
-    // Ensure DOM is ready enough to check body color
-    function init() {
-        if (document.body) {
-            checkAndApply();
-        } else {
-            document.addEventListener('DOMContentLoaded', checkAndApply);
-        }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', () => refreshTheme(), { once: true });
+    } else {
+        refreshTheme();
     }
 
-    init();
-
-    // Listen for messages to toggle theme dynamically without reload
     chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-        if (request.action === 'updateTheme') {
-            applyTheme(request.globalEnabled, request.isSiteEnabled);
-            sendResponse({ status: "success" });
+        if (request.action === 'getThemeState') {
+            refreshTheme(sendResponse);
+            return true;
         }
     });
 
-    // Watch for storage changes
     chrome.storage.onChanged.addListener((changes, area) => {
-        if (area === 'local' && (changes.globalEnabled || changes.siteSettings)) {
-            checkAndApply();
-        }
+        if (area === 'local' && (changes.globalEnabled || changes.siteSettings)) refreshTheme();
     });
+
+    // The page may use the OS preference in its own CSS.
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => refreshTheme());
 })();
