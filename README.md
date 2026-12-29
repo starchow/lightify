@@ -46,11 +46,36 @@ Lightify is built using vanilla Web Technologies (HTML, CSS, JavaScript) utilizi
 - `styles.css`: The actual CSS injected to invert dark themes.
 - `popup.html` / `popup.js` / `popup.css`: The toolbar popup interface user experience.
 
-### Packaging for Release
-If modifying the codebase and preparing a new zip release for the Web Store:
+### Testing and packaging
+
+With Node.js 22 and the `zip` command installed:
+
 ```bash
-zip -r lightify-release.zip manifest.json background.js content_script.js popup.html popup.js popup.css styles.css icons/
+node --test test/*.test.mjs
+node scripts/package.mjs
 ```
+
+The ZIP is written to `dist/lightify.zip`. The package script includes only extension runtime files. CI runs the tests and builds a downloadable ZIP on pushes and pull requests.
+
+### Chrome Web Store releases
+
+The **Release to Chrome Web Store** workflow runs on manual dispatch from `main`. It validates and packages the checked-out commit, then uploads and submits the ZIP for review after the `chrome-web-store` environment permits the publish job. Chrome may take time to review the update.
+
+One-time setup
+
+1. Enable the Chrome Web Store API and IAM Service Account Credentials API in a Google Cloud project and create a service account. Add its email under **Account** in the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole). Grant the service account the `roles/iam.serviceAccountTokenCreator` role on itself so the authentication action can generate a scoped access token. See [Google's service account guide](https://developer.chrome.com/docs/webstore/service-accounts/) and the [authentication action documentation](https://github.com/google-github-actions/auth#inputs-generating-oauth-20-access-tokens).
+2. In GitHub, create the `chrome-web-store` environment under **Settings → Environments**. Configure required reviewers and restrict deployment to `main` where your GitHub plan supports these protections.
+3. Add the environment secret `CHROME_SERVICE_ACCOUNT_JSON` containing the service account JSON key. Treat this key as a password, restrict access, and rotate it periodically. Never commit it. If your organization prohibits service account keys, configure keyless authentication before using this workflow.
+4. Add environment variables `CHROME_PUBLISHER_ID` and `CHROME_EXTENSION_ID`. The publisher ID appears under **Publisher → Settings** in the dashboard. The Lightify extension ID is `pbfhdcpalnibplcpgfeoiaelpmdcojaj`.
+
+For each release
+
+1. Increase `version` in `manifest.json` above the version currently published in the store. Check the dashboard for pending submissions.
+2. Merge the changes into `main` and confirm CI passes.
+3. In **Actions**, select **Release to Chrome Web Store**, choose `main`, and run the workflow. Approve the environment deployment if required.
+4. Check the workflow and the Developer Dashboard for review and publication status.
+
+The workflow does not publish on ordinary pushes. A successful submission still requires Chrome Web Store review. If store visibility was changed manually, Google may require one manual dashboard publication with the new visibility before API publishing works again.
 
 ## 📝 License
 
