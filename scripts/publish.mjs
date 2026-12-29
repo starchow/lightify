@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { getAccessToken } from './google-token.mjs';
 
-const { CHROME_ACCESS_TOKEN: token, CHROME_PUBLISHER_ID: publisher, CHROME_EXTENSION_ID: item } = process.env;
-if (!token || !/^[A-Za-z0-9_-]+$/.test(publisher || '') || !/^[a-p]{32}$/.test(item || '')) {
-  throw new Error('Set the access token, publisher ID and valid extension ID before publishing');
+const { CHROME_SERVICE_ACCOUNT_JSON: credentials, CHROME_PUBLISHER_ID: publisher, CHROME_EXTENSION_ID: item } = process.env;
+if (!credentials || !/^[A-Za-z0-9_-]+$/.test(publisher || '') || !/^[a-p]{32}$/.test(item || '')) {
+  throw new Error('Set the service account JSON, publisher ID and valid extension ID before publishing');
 }
 const manifest = JSON.parse(readFileSync('manifest.json', 'utf8'));
 const zip = readFileSync('dist/lightify.zip');
@@ -14,6 +15,7 @@ if (extracted.status !== 0 || JSON.parse(extracted.stdout).version !== manifest.
 }
 const resource = 'publishers/' + publisher + '/items/' + item;
 const base = 'https://chromewebstore.googleapis.com';
+const token = await getAccessToken(credentials);
 async function request(url, method, body) {
   const response = await fetch(url, {
     method,
